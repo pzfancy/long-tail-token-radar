@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Long Tail Radar — Small-Cap Token Discovery</title>
+<meta name="description" content="Discover long-tail crypto tokens beyond the top 250 by market cap. Momentum, liquidity, volatility and risk scoring powered by the CoinGecko API.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='42' fill='none' stroke='%232ee6a8' stroke-width='8'/><circle cx='50' cy='50' r='8' fill='%232ee6a8'/><circle cx='72' cy='34' r='6' fill='%23ffd166'/></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#2ee6a8" stroke-width="7"/><circle cx="50" cy="50" r="26" fill="none" stroke="#2ee6a8" stroke-width="3" opacity=".5"/><circle cx="50" cy="50" r="7" fill="#2ee6a8"/><circle cx="72" cy="32" r="6" fill="#ffd166"/><circle cx="30" cy="66" r="5" fill="#4cc9f0"/></svg>
+    <div>
+      <h1>Long Tail Radar</h1>
+      <p class="tagline">Small-cap token discovery beyond the top 250 · 长尾代币雷达</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="dataBadge" class="badge badge-live">Connecting…</span>
+    <button id="refreshBtn" class="btn btn-ghost" type="button">↻ Refresh</button>
+    <button id="settingsBtn" class="btn btn-ghost" type="button">⚙ Settings</button>
+  </div>
+</header>
+
+<div id="settingsPanel" class="settings hidden" role="region" aria-label="API settings">
+  <label for="apiKeyInput">CoinGecko API key (optional)</label>
+  <div class="settings-row">
+    <input id="apiKeyInput" type="password" placeholder="Paste your Demo / Pro key — stored only in this browser" autocomplete="off">
+    <button id="saveKeyBtn" class="btn" type="button">Save</button>
+    <button id="clearKeyBtn" class="btn btn-ghost" type="button">Clear</button>
+  </div>
+  <p class="hint">Without a key the app uses CoinGecko's public endpoint, which is rate-limited. Get a free Demo key at <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">coingecko.com/api</a>. Your key never leaves this browser.</p>
+  <label class="check"><input type="checkbox" id="demoModeToggle"> Demo mode (use clearly-labeled sample data, no network calls)</label>
+</div>
+
+<section class="hero">
+  <div class="hero-text">
+    <h2>Find the next signal in the long tail.</h2>
+    <p>Most dashboards stop at the top 100. Long Tail Radar scans market-cap ranks <strong>251–750</strong> and scores every token on momentum, liquidity, volatility and risk — so promising small caps surface before they trend. A dedicated <strong>Solana ecosystem</strong> view links straight to Solscan for on-chain verification.</p>
+    <div class="stats" id="statsBar">
+      <div class="stat"><span class="stat-num" id="statCount">—</span><span class="stat-label">tokens scanned</span></div>
+      <div class="stat"><span class="stat-num" id="statSolana">—</span><span class="stat-label">Solana tokens</span></div>
+      <div class="stat"><span class="stat-num" id="statGainers">—</span><span class="stat-label">24h gainers</span></div>
+      <div class="stat"><span class="stat-num" id="statUpdated">—</span><span class="stat-label">last updated</span></div>
+    </div>
+  </div>
+  <div class="spotlight" id="spotlight">
+    <h3>📡 Radar Spotlight</h3>
+    <div id="spotlightBody"><p class="muted">Loading top signals…</p></div>
+  </div>
+</section>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-view="longtail" role="tab" type="button">🌌 Long-Tail Universe</button>
+  <button class="tab" data-view="solana" role="tab" type="button">◎ Solana Ecosystem</button>
+</nav>
+
+<section class="controls" aria-label="Filters and sorting">
+  <input id="searchInput" type="search" placeholder="Search name or symbol…" aria-label="Search tokens">
+  <select id="capFilter" aria-label="Market cap filter">
+    <option value="all">All market caps</option>
+    <option value="micro">Micro (&lt; $10M)</option>
+    <option value="small">Small ($10M–$100M)</option>
+    <option value="mid">Mid ($100M–$1B)</option>
+    <option value="large">Large (&gt; $1B)</option>
+  </select>
+  <select id="riskFilter" aria-label="Risk filter">
+    <option value="all">All risk levels</option>
+    <option value="low">Lower risk (score &lt; 40)</option>
+    <option value="med">Medium risk (40–65)</option>
+    <option value="high">High risk (&gt; 65)</option>
+  </select>
+  <select id="trendFilter" aria-label="Trend filter">
+    <option value="all">All trends</option>
+    <option value="up">24h gainers</option>
+    <option value="down">24h losers</option>
+    <option value="hot">Hot momentum (7d &gt; +20%)</option>
+  </select>
+  <select id="sortSelect" aria-label="Sort by">
+    <option value="radar">Sort: Radar Score</option>
+    <option value="momentum">Sort: Momentum</option>
+    <option value="liquidity">Sort: Liquidity</option>
+    <option value="volatility">Sort: Volatility</option>
+    <option value="riskAsc">Sort: Risk (low → high)</option>
+    <option value="mcap">Sort: Market Cap</option>
+    <option value="change24">Sort: 24h %</option>
+    <option value="change7">Sort: 7d %</option>
+    <option value="volume">Sort: Volume</option>
+  </select>
+</section>
+
+<div id="statusBox" class="status hidden" role="alert"></div>
+
+<main>
+  <div class="table-wrap">
+    <table id="tokenTable">
+      <thead>
+        <tr>
+          <th>#</th><th>Token</th><th>Price</th><th>24h</th><th>7d</th>
+          <th>Market Cap</th><th>Volume 24h</th><th>7d Trend</th>
+          <th>Momentum</th><th>Liquidity</th><th>Volatility</th><th>Risk</th><th>Radar Score</th>
+        </tr>
+      </thead>
+      <tbody id="tokenBody"></tbody>
+    </table>
+    <div id="emptyState" class="empty hidden">
+      <p>🔭 No tokens match the current filters.</p>
+      <button id="resetFiltersBtn" class="btn" type="button">Reset filters</button>
+    </div>
+    <div id="loadingState" class="empty">
+      <p class="spinner" aria-hidden="true"></p>
+      <p>Scanning the long tail via CoinGecko…</p>
+    </div>
+  </div>
+  <p class="table-note" id="tableNote"></p>
+</main>
+
+<section id="detailPanel" class="detail hidden" aria-label="Token detail">
+  <button id="closeDetailBtn" class="btn btn-ghost detail-close" type="button">✕ Close</button>
+  <div id="detailBody"></div>
+</section>
+
+<section class="method" id="methodology">
+  <h2>🧭 Methodology</h2>
+  <p>All metrics are computed client-side from public CoinGecko fields (<code>/coins/markets</code> with 7-day sparklines). No data is stored or sent anywhere except the CoinGecko API itself.</p>
+  <div class="method-grid">
+    <article>
+      <h3>Momentum (0–100)</h3>
+      <p>Blends short- and medium-term trend: <code>50 + 1.2 × 24h% + 0.5 × 7d%</code>, clamped to 0–100. 50 is neutral; sustained multi-day strength scores highest.</p>
+    </article>
+    <article>
+      <h3>Liquidity (0–100)</h3>
+      <p>Turnover ratio <code>24h volume ÷ market cap</code>, log-scaled. A ratio near 0.1% scores ~10 (thin, hard to exit); 10%+ scores ~85; 100%+ approaches 100.</p>
+    </article>
+    <article>
+      <h3>Volatility (0–100)</h3>
+      <p>Combines the standard deviation of 7-day sparkline returns with the 24h high–low range. Higher means bigger swings — opportunity and danger in equal measure.</p>
+    </article>
+    <article>
+      <h3>Risk Score (0–100, higher = riskier)</h3>
+      <p>Weighted composite: thin liquidity 35%, volatility 30%, small market cap 20%, deep drawdown from ATH 15%. It flags fragility, not quality.</p>
+    </article>
+    <article>
+      <h3>Radar Score (0–100)</h3>
+      <p><code>0.45 × Momentum + 0.35 × Liquidity + 0.20 × (100 − Risk)</code>. Rewards trending, tradable tokens while penalizing fragile ones. It is a screening aid — not a buy signal.</p>
+    </article>
+    <article>
+      <h3>Solana identification</h3>
+      <p>The Solana view uses CoinGecko's <code>solana-ecosystem</code> category. Solscan links are generated only after the token detail endpoint (<code>/coins/{id}</code>) confirms a Solana platform contract address — never guessed from the symbol.</p>
+    </article>
+  </div>
+  <p class="disclaimer">⚠️ Long Tail Radar is an analytics and discovery tool built for the Superteam × CoinGecko Long Tail Hackathon. Scores are heuristic, data can be delayed or incomplete, and nothing here is financial advice. Always verify on-chain and do your own research.</p>
+</section>
+
+<footer>
+  <p>Data: <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko API</a> · Built for the <a href="https://superteam.fun/earn/hackathon/long-tail" target="_blank" rel="noopener">Superteam Long Tail Hackathon</a> (Analytics, Data &amp; Media) · Static prototype — no wallet, no tracking, no server.</p>
+</footer>
+
+<script src="config.js"></script>
+<script src="sample-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
