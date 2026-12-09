@@ -11,7 +11,10 @@ Most dashboards stop at the top 100. Long Tail Radar scans market-cap ranks **25
 - **Live CoinGecko data** — `/coins/markets` with 7-day sparklines; long-tail universe (pages 2–3 at 250/page) and a Solana-ecosystem view (`category=solana-ecosystem`).
 - **Four transparent scores (0–100)** — Momentum, Liquidity, Volatility, Risk, combined into a Radar Score. Formulas are documented in the in-page Methodology section.
 - **Ranking table** with sparklines, search, market-cap / risk / trend filters, and 9 sort modes.
-- **Token detail view** — 7-day chart, score breakdown, ATH/ATL, supply, turnover.
+- **Signal tags** — each row carries up to three quick-scan badges derived from the component scores (🔥 7d Surge, 🚀 High Momentum, 💧 Low Liquidity, ⚡ High Volatility, ⚠ High Risk, 🛡 Lower Risk, 📉 Deep Drawdown, …).
+- **Watchlist** — star any token (row or detail view) to track it; the watchlist persists in `localStorage` (`ltr_watchlist`) and a "Watchlist only" toggle filters the table to starred tokens.
+- **CSV export** — one click downloads the current filtered/sorted view (rank, name, symbol, price, 24h/7d change, market cap, volume, all four component scores, Radar Score, turnover, signal tags, Solana/watchlist flags, live-vs-sample mode) as a UTF-8 CSV for spreadsheet analysis.
+- **Token detail view** — 7-day chart, ATH/ATL, supply, turnover, and an explainable **score breakdown**: each component shows its bar, raw score, weight in the Radar formula (Momentum 45%, Liquidity 35%, inverted Risk 20%; Volatility feeds Risk at 30%) and its contribution in Radar points, so every ranking can be audited at a glance.
 - **Verified Solscan links** — generated only after `/coins/{id}` confirms a Solana platform contract address. Never guessed from a symbol.
 - **Graceful degradation** — public-endpoint rate-limit handling (HTTP 429 messaging, retry), optional user-supplied API key (browser-local storage only), and an explicitly labeled sample-data demo mode.
 - **Zero backend** — pure HTML/CSS/JS. No wallet, no tracking, no build step. Fully responsive for mobile.

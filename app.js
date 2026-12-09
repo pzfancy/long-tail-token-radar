@@ -12,7 +12,36 @@
     loadedAt: null,
     demo: false,
     detailCache: {},
+    watchlist: loadWatchlist(),
+    watchOnly: false,
   };
+
+  // ---------- watchlist (browser-local only) ----------
+  function loadWatchlist() {
+    try {
+      var raw = JSON.parse(localStorage.getItem("ltr_watchlist") || "[]");
+      var set = {};
+      if (Array.isArray(raw)) raw.forEach(function (id) { set[id] = true; });
+      return set;
+    } catch (e) { return {}; }
+  }
+  function saveWatchlist() {
+    try { localStorage.setItem("ltr_watchlist", JSON.stringify(Object.keys(state.watchlist))); } catch (e) {}
+  }
+  function isWatched(id) { return !!state.watchlist[id]; }
+  function toggleWatch(id) {
+    if (state.watchlist[id]) delete state.watchlist[id]; else state.watchlist[id] = true;
+    saveWatchlist();
+    updateWatchButton();
+  }
+  function watchCount() { return Object.keys(state.watchlist).length; }
+  function updateWatchButton() {
+    var b = $("watchOnlyBtn");
+    if (!b) return;
+    b.textContent = (state.watchOnly ? "★" : "☆") + " Watchlist only (" + watchCount() + ")";
+    b.classList.toggle("active", state.watchOnly);
+    b.setAttribute("aria-pressed", state.watchOnly ? "true" : "false");
+  }
   var $ = function (id) { return document.getElementById(id); };
 
   // ---------- formatting ----------
@@ -129,6 +158,30 @@
     return '<span class="meter"><span class="bar"><i style="width:' + clamp(v, 0, 100).toFixed(0) + '%;background:' + color + '"></i></span>' + Math.round(v) + "</span>";
   }
   function riskClass(r) { return r < 40 ? "risk-low" : r <= 65 ? "risk-med" : "risk-high"; }
+  // Quick-scan signal tags derived from the component scores (max 3, priority order).
+  function signalTags(t) {
+    var tags = [];
+    var ch7 = t.price_change_percentage_7d_in_currency;
+    if (ch7 !== null && ch7 !== undefined && ch7 > 50) tags.push({ label: "🔥 7d Surge", cls: "tag-hot" });
+    if (t._m >= 75) tags.push({ label: "🚀 High Momentum", cls: "tag-hot" });
+    else if (t._m <= 25) tags.push({ label: "🧊 Weak Momentum", cls: "tag-cold" });
+    if (t._l < 25) tags.push({ label: "💧 Low Liquidity", cls: "tag-warn" });
+    else if (t._l >= 80) tags.push({ label: "🌊 Deep Liquidity", cls: "tag-good" });
+    if (t._v >= 70) tags.push({ label: "⚡ High Volatility", cls: "tag-warn" });
+    if (t._r > 70) tags.push({ label: "⚠ High Risk", cls: "tag-bad" });
+    else if (t._r < 35) tags.push({ label: "🛡 Lower Risk", cls: "tag-good" });
+    if (t.ath_change_percentage !== null && t.ath_change_percentage !== undefined && t.ath_change_percentage < -80) tags.push({ label: "📉 Deep Drawdown", cls: "tag-cold" });
+    return tags.slice(0, 3);
+  }
+  function tagsHTML(t) {
+    var tags = signalTags(t);
+    if (!tags.length) return "";
+    return '<span class="tags">' + tags.map(function (g) { return '<span class="tag ' + g.cls + '">' + g.label + "</span>"; }).join("") + "</span>";
+  }
+  function starHTML(t) {
+    var on = isWatched(t.id);
+    return '<button type="button" class="star-btn' + (on ? " on" : "") + '" data-watch="' + escapeHTML(t.id) + '" aria-pressed="' + (on ? "true" : "false") + '" title="' + (on ? "Remove from watchlist" : "Add to watchlist") + '">' + (on ? "★" : "☆") + "</button>";
+  }
   function sparkSVG(prices) {
     if (!prices || prices.length < 2) return '<span class="muted">—</span>';
     var step = Math.max(1, Math.floor(prices.length / 24));
@@ -148,6 +201,7 @@
     var q = $("searchInput").value.trim().toLowerCase();
     var cap = $("capFilter").value, risk = $("riskFilter").value, trend = $("trendFilter").value;
     return list.filter(function (t) {
+      if (state.watchOnly && !isWatched(t.id)) return false;
       if (q && (t.name.toLowerCase().indexOf(q) === -1 && t.symbol.toLowerCase().indexOf(q) === -1)) return false;
       var mc = t.market_cap || 0;
       if (cap === "micro" && !(mc < 1e7)) return false;
@@ -183,9 +237,9 @@
       var isSol = !!state.solanaIds[t.id];
       tr.innerHTML =
         "<td>" + (t.market_cap_rank || (i + 1)) + "</td>" +
-        '<td><div class="token-cell">' + (t.image ? '<img src="' + t.image + '" alt="" loading="lazy">' : "") +
+        '<td><div class="token-cell">' + starHTML(t) + (t.image ? '<img src="' + t.image + '" alt="" loading="lazy">' : "") +
         '<div><span class="token-name">' + escapeHTML(t.name) + "</span>" + (isSol ? '<span class="sol-tag">SOLANA</span>' : "") +
-        '<br><span class="token-sym">' + escapeHTML(t.symbol) + "</span></div></div></td>" +
+        '<br><span class="token-sym">' + escapeHTML(t.symbol) + "</span>" + tagsHTML(t) + "</div></div></td>" +
         "<td>" + fmtUSD(t.current_price) + "</td>" +
         '<td class="' + pctClass(t.price_change_percentage_24h) + '">' + fmtPct(t.price_change_percentage_24h) + "</td>" +
         '<td class="' + pctClass(t.price_change_percentage_7d_in_currency) + '">' + fmtPct(t.price_change_percentage_7d_in_currency) + "</td>" +
@@ -199,9 +253,16 @@
         '<td><span class="score-pill">' + Math.round(t._radar) + "</span></td>";
       tr.addEventListener("click", function () { openDetail(t); });
       tr.addEventListener("keydown", function (e) { if (e.key === "Enter") openDetail(t); });
+      var star = tr.querySelector(".star-btn");
+      if (star) star.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleWatch(t.id);
+        render();
+      });
       body.appendChild(tr);
     });
     $("tableNote").textContent = list.length + " tokens shown · " +
+      (state.watchOnly ? "Watchlist only (" + watchCount() + " starred) · " : "") +
       (state.view === "solana" ? "Solana ecosystem (CoinGecko category)" : "Long-tail universe: market-cap ranks 251–750") +
       (state.demo ? " · SAMPLE DATA (demo mode)" : " · Live CoinGecko data") +
       (state.loadedAt ? " · Loaded " + state.loadedAt.toLocaleTimeString() : "");
@@ -252,13 +313,17 @@
       : '<span class="muted">Not identified as a Solana-ecosystem token — no Solscan link generated.</span>';
     $("detailBody").innerHTML =
       '<div class="detail-head">' + (t.image ? '<img src="' + t.image + '" alt="">' : "") +
-      "<div><h2>" + escapeHTML(t.name) + ' <span class="token-sym">' + escapeHTML(t.symbol) + "</span>" + (isSol ? '<span class="sol-tag">SOLANA</span>' : "") + "</h2>" +
+      "<div><h2>" + escapeHTML(t.name) + ' <span class="token-sym">' + escapeHTML(t.symbol) + "</span>" + (isSol ? '<span class="sol-tag">SOLANA</span>' : "") + starHTML(t) + "</h2>" + tagsHTML(t) +
       '<p class="muted" style="margin:2px 0">Rank #' + (t.market_cap_rank || "—") + " · " + fmtUSD(t.current_price) + ' · <span class="' + pctClass(t.price_change_percentage_24h) + '">24h ' + fmtPct(t.price_change_percentage_24h) + '</span> · <span class="' + pctClass(t.price_change_percentage_7d_in_currency) + '">7d ' + fmtPct(t.price_change_percentage_7d_in_currency) + "</span></p></div></div>" +
       '<div class="detail-grid"><div><canvas id="detailChart"></canvas>' +
-      '<div class="breakdown">' +
-      breakdownRow("Momentum", t._m, "#2ee6a8") + breakdownRow("Liquidity", t._l, "#4cc9f0") +
-      breakdownRow("Volatility", t._v, "#ffd166") + breakdownRow("Risk", t._r, "#ff6b81") +
-      breakdownRow("Radar Score", t._radar, "#2ee6a8") + "</div></div>" +
+      '<div class="breakdown"><h3>Score breakdown — why this Radar Score?</h3>' +
+      '<p class="formula">Radar = 0.45 × Momentum + 0.35 × Liquidity + 0.20 × (100 − Risk) = <strong>' + Math.round(t._radar) + "</strong></p>" +
+      breakdownRow("Momentum", t._m, "#2ee6a8", "weight 45%", 0.45 * t._m) +
+      breakdownRow("Liquidity", t._l, "#4cc9f0", "weight 35%", 0.35 * t._l) +
+      breakdownRow("Volatility", t._v, "#ffd166", "feeds Risk (30%)", null) +
+      breakdownRow("Risk", t._r, "#ff6b81", "inverted, weight 20%", 0.20 * (100 - t._r)) +
+      breakdownRow("Radar Score", t._radar, "#2ee6a8", "total", t._radar) +
+      '<p class="muted breakdown-note">Contribution = weight × component score, in Radar points. Volatility has no direct weight — it raises Risk, which is then inverted. Risk itself = 35% illiquidity + 30% volatility + 20% small-cap + 15% ATH drawdown.</p></div></div>' +
       '<div class="kv">' +
       kv("Market Cap", fmtUSD(t.market_cap, 0)) + kv("24h Volume", fmtUSD(t.total_volume, 0)) +
       kv("Turnover (Vol/MCap)", (t._turn * 100).toFixed(2) + "%") + kv("24h Range", fmtUSD(t.low_24h) + " – " + fmtUSD(t.high_24h)) +
@@ -270,6 +335,8 @@
       '<span id="solscanWrap">' + solscanHTML + "</span></div>" +
       '<p class="muted" style="font-size:.82rem">Scores are heuristic screening aids, not financial advice. Verify contract addresses on-chain before any transaction.</p>';
     drawChart($("detailChart"), t.sparkline_in_7d && t.sparkline_in_7d.price);
+    var dStar = $("detailBody").querySelector(".star-btn");
+    if (dStar) dStar.addEventListener("click", function () { toggleWatch(t.id); openDetail(t); render(); });
     panel.scrollIntoView({ behavior: "smooth", block: "start" });
     if (isSol && !state.demo) verifySolana(t);
     if (isSol && state.demo) {
@@ -277,8 +344,11 @@
       if (slot) slot.innerHTML = '<span class="muted">Demo mode: Solscan verification requires live data.</span>';
     }
   }
-  function breakdownRow(label, v, color) {
-    return '<div class="row"><label>' + label + '</label><span class="bar"><i style="width:' + clamp(v, 0, 100).toFixed(0) + '%;background:' + color + '"></i></span><strong>' + Math.round(v) + "</strong></div>";
+  function breakdownRow(label, v, color, weightLabel, contribution) {
+    var contrib = contribution === null || contribution === undefined
+      ? '<span class="contrib muted">via Risk</span>'
+      : '<span class="contrib">+' + contribution.toFixed(1) + " pts</span>";
+    return '<div class="row"><label>' + label + '<span class="weight">' + weightLabel + '</span></label><span class="bar"><i style="width:' + clamp(v, 0, 100).toFixed(0) + '%;background:' + color + '"></i></span><strong>' + Math.round(v) + "</strong>" + contrib + "</div>";
   }
   function kv(k, v) { return "<div><span>" + k + "</span><b>" + v + "</b></div>"; }
   function verifySolana(t) {
@@ -353,6 +423,55 @@
     });
   }
 
+  // ---------- CSV export ----------
+  function csvCell(v) {
+    if (v === null || v === undefined) return "";
+    var s = String(v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function num(v, digits) {
+    if (v === null || v === undefined || isNaN(v)) return "";
+    return Number(v).toFixed(digits === undefined ? 2 : digits);
+  }
+  function exportCSV() {
+    var list = applySort(applyFilters(currentList()));
+    if (!list.length) { showStatus("Nothing to export: the current filters match no tokens.", "warn"); return; }
+    var header = ["rank", "name", "symbol", "price_usd", "change_24h_pct", "change_7d_pct", "market_cap_usd", "volume_24h_usd", "momentum", "liquidity", "volatility", "risk", "radar_score", "turnover_pct", "signals", "solana_ecosystem", "watchlisted", "data_mode"];
+    var lines = [header.join(",")];
+    list.forEach(function (t, i) {
+      lines.push([
+        t.market_cap_rank || (i + 1),
+        csvCell(t.name),
+        csvCell(t.symbol),
+        num(t.current_price, 8),
+        num(t.price_change_percentage_24h),
+        num(t.price_change_percentage_7d_in_currency),
+        num(t.market_cap, 0),
+        num(t.total_volume, 0),
+        num(t._m, 1),
+        num(t._l, 1),
+        num(t._v, 1),
+        num(t._r, 1),
+        num(t._radar, 1),
+        num(t._turn * 100, 3),
+        csvCell(signalTags(t).map(function (g) { return g.label; }).join("; ")),
+        state.solanaIds[t.id] ? "yes" : "no",
+        isWatched(t.id) ? "yes" : "no",
+        state.demo ? "sample" : "live",
+      ].join(","));
+    });
+    var blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    var d = new Date();
+    var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+    var name = "long-tail-radar-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + ".csv";
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
   // ---------- wiring ----------
   document.querySelectorAll(".tab").forEach(function (tab) {
     tab.addEventListener("click", function () {
@@ -369,8 +488,16 @@
   });
   $("resetFiltersBtn").addEventListener("click", function () {
     $("searchInput").value = ""; $("capFilter").value = "all"; $("riskFilter").value = "all"; $("trendFilter").value = "all"; $("sortSelect").value = "radar";
+    state.watchOnly = false; updateWatchButton();
     render();
   });
+  $("watchOnlyBtn").addEventListener("click", function () {
+    state.watchOnly = !state.watchOnly;
+    updateWatchButton();
+    render();
+  });
+  $("exportCsvBtn").addEventListener("click", exportCSV);
+  updateWatchButton();
   $("refreshBtn").addEventListener("click", load);
   $("settingsBtn").addEventListener("click", function () { $("settingsPanel").classList.toggle("hidden"); });
   $("saveKeyBtn").addEventListener("click", function () {

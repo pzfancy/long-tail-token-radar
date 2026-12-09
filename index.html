@@ -89,6 +89,8 @@
     <option value="change7">Sort: 7d %</option>
     <option value="volume">Sort: Volume</option>
   </select>
+  <button id="watchOnlyBtn" class="btn btn-ghost toggle" type="button" aria-pressed="false">☆ Watchlist only</button>
+  <button id="exportCsvBtn" class="btn btn-ghost" type="button">⬇ Export CSV</button>
 </section>
 
 <div id="statusBox" class="status hidden" role="alert"></div>
@@ -145,6 +147,10 @@
     <article>
       <h3>Radar Score (0–100)</h3>
       <p><code>0.45 × Momentum + 0.35 × Liquidity + 0.20 × (100 − Risk)</code>. Rewards trending, tradable tokens while penalizing fragile ones. It is a screening aid — not a buy signal.</p>
+    </article>
+    <article>
+      <h3>Score breakdown, signals &amp; watchlist</h3>
+      <p>Every token detail breaks the Radar Score into its weighted parts (Momentum 45%, Liquidity 35%, inverted Risk 20%; Volatility feeds Risk at 30%) so you can see <em>why</em> a token ranks where it does. Rows carry quick signal tags (e.g. High Momentum, Low Liquidity, High Volatility) for fast scanning. Star any token to build a watchlist — it is stored only in your browser's <code>localStorage</code> — filter to "Watchlist only", and export the current view as CSV for your own analysis.</p>
     </article>
     <article>
       <h3>Solana identification</h3>

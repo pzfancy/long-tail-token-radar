@@ -88,9 +88,26 @@ tbody tr:hover{background:#14213c}
 .kv span{display:block;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.4px}
 .kv b{font-size:1rem}
 .breakdown{margin-top:14px;font-size:.9rem}
+.breakdown h3{margin:0 0 4px;font-size:.98rem}
+.breakdown .formula{margin:0 0 10px;color:#c6d3e6;font-size:.86rem}
 .breakdown .row{display:flex;align-items:center;gap:10px;margin:6px 0}
-.breakdown .row label{width:110px;color:var(--muted)}
+.breakdown .row label{width:150px;color:var(--muted);line-height:1.25}
+.breakdown .row label .weight{display:block;font-size:.7rem;color:#6f81a0;text-transform:uppercase;letter-spacing:.4px}
 .breakdown .bar{flex:1;height:9px}
+.breakdown .contrib{min-width:64px;text-align:right;font-size:.8rem;color:var(--accent);font-weight:600}
+.breakdown-note{font-size:.8rem;margin:8px 0 0}
+.toggle.active{background:var(--accent);color:#06281c;border-color:var(--accent)}
+.star-btn{background:transparent;border:0;color:#5b6b86;font-size:1.15rem;cursor:pointer;padding:2px 4px;line-height:1;border-radius:6px;flex:none}
+.star-btn:hover{color:var(--warn)}
+.star-btn.on{color:var(--warn)}
+.detail-head .star-btn{font-size:1.3rem;vertical-align:middle;margin-left:6px}
+.tags{display:inline-flex;gap:4px;flex-wrap:wrap;margin-left:8px;vertical-align:middle}
+.tag{font-size:.66rem;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--border);background:#0b1424;color:var(--muted);white-space:nowrap}
+.tag-hot{color:#ffb3c1;border-color:#5c1f2a;background:#2a1016}
+.tag-good{color:var(--accent);border-color:#1d5c44;background:#14352a}
+.tag-warn{color:var(--warn);border-color:#5c4a12;background:#2a2110}
+.tag-bad{color:var(--bad);border-color:#5c1f2a;background:#2a1016}
+.tag-cold{color:var(--accent2);border-color:#1d3a5c;background:#10203a}
 .links{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap}
 .link-btn{display:inline-block;padding:8px 14px;border-radius:10px;border:1px solid var(--border);color:var(--text);text-decoration:none;font-weight:600;font-size:.88rem;background:#0b1424}
 .link-btn:hover{border-color:var(--accent)}
