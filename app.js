@@ -152,6 +152,31 @@
     state.demo = true;
     state.loadedAt = new Date();
   }
+  // Static CoinGecko Analyst snapshot (snapshot.json): on-chain enrichment +
+  // automatic fallback when the live API is rate-limited or unreachable.
+  function fetchSnapshot() {
+    return fetch("snapshot.json").then(function (res) {
+      if (!res.ok) throw new Error("snapshot_" + res.status);
+      return res.json();
+    });
+  }
+  function applySnapshot(snap) {
+    state.onchain = snap.onchain || {};
+    state.snapshotAt = snap.generated_at || null;
+  }
+  function loadSnapshot() {
+    return fetchSnapshot().then(function (snap) {
+      applySnapshot(snap);
+      state.solanaIds = {};
+      (snap.solana || []).forEach(function (t) { state.solanaIds[t.id] = true; });
+      state.longtail = enrich((snap.longtail || []).slice());
+      state.solana = enrich((snap.solana || []).slice());
+      state.demo = false;
+      state.snapshot = true;
+      state.loadedAt = new Date();
+      if (!state.longtail.length && !state.solana.length) throw new Error("snapshot_empty");
+    });
+  }
 
   // ---------- rendering ----------
   function barHTML(v, color) {
@@ -330,6 +355,7 @@
       kv("All-Time High", fmtUSD(t.ath) + " (" + fmtPct(t.ath_change_percentage) + ")") + kv("All-Time Low", fmtUSD(t.atl) + " (" + fmtPct(t.atl_change_percentage) + ")") +
       kv("Circulating Supply", t.circulating_supply ? Number(t.circulating_supply).toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—") +
       kv("Total Supply", t.total_supply ? Number(t.total_supply).toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—") +
+      onchainHTML(t) +
       "</div></div>" +
       '<div class="links"><a class="link-btn" href="https://www.coingecko.com/en/coins/' + encodeURIComponent(t.id) + '" target="_blank" rel="noopener">View on CoinGecko ↗</a>' +
       '<span id="solscanWrap">' + solscanHTML + "</span></div>" +
@@ -338,7 +364,10 @@
     var dStar = $("detailBody").querySelector(".star-btn");
     if (dStar) dStar.addEventListener("click", function () { toggleWatch(t.id); openDetail(t); render(); });
     panel.scrollIntoView({ behavior: "smooth", block: "start" });
-    if (isSol && !state.demo) verifySolana(t);
+    if (isSol && !state.demo && state.snapshot && state.onchain && state.onchain[t.id] && state.onchain[t.id].address) {
+      var w = $("solscanWrap");
+      if (w) { var a2 = state.onchain[t.id].address; w.innerHTML = '<a class="link-btn solana" href="https://solscan.io/token/' + encodeURIComponent(a2) + '" target="_blank" rel="noopener">◎ View on Solscan ↗</a> <span class="muted" style="font-size:.8rem">Contract: ' + escapeHTML(a2.slice(0, 6)) + "…" + escapeHTML(a2.slice(-4)) + " (CoinGecko snapshot)</span>"; }
+    } else if (isSol && !state.demo) verifySolana(t);
     if (isSol && state.demo) {
       var slot = $("solscanWrap");
       if (slot) slot.innerHTML = '<span class="muted">Demo mode: Solscan verification requires live data.</span>';
@@ -351,6 +380,16 @@
     return '<div class="row"><label>' + label + '<span class="weight">' + weightLabel + '</span></label><span class="bar"><i style="width:' + clamp(v, 0, 100).toFixed(0) + '%;background:' + color + '"></i></span><strong>' + Math.round(v) + "</strong>" + contrib + "</div>";
   }
   function kv(k, v) { return "<div><span>" + k + "</span><b>" + v + "</b></div>"; }
+  function onchainHTML(t) {
+    var oc = state.onchain && state.onchain[t.id];
+    if (!oc) return "";
+    var when = state.snapshotAt ? new Date(state.snapshotAt).toLocaleDateString("en-US") : "";
+    var html = "";
+    if (oc.reserve_usd !== null && oc.reserve_usd !== undefined) html += kv("DEX Liquidity (on-chain)", fmtUSD(Number(oc.reserve_usd), 0));
+    if (oc.volume24h_usd !== null && oc.volume24h_usd !== undefined) html += kv("DEX Volume 24h (on-chain)", fmtUSD(Number(oc.volume24h_usd), 0));
+    if (html) html += '<p class="muted" style="font-size:.8rem;margin:4px 0">On-chain fields: CoinGecko Analyst snapshot' + (when ? ", " + when : "") + ".</p>";
+    return html;
+  }
   function verifySolana(t) {
     var wrap = $("solscanWrap");
     function apply(addr) {
@@ -378,6 +417,7 @@
     var b = $("dataBadge");
     if (mode === "live") { b.textContent = "● Live · CoinGecko"; b.className = "badge badge-live"; }
     else if (mode === "sample") { b.textContent = "● Sample data (demo)"; b.className = "badge badge-sample"; }
+    else if (mode === "snapshot") { b.textContent = "● Snapshot · CoinGecko Analyst"; b.className = "badge badge-sample"; }
     else if (mode === "error") { b.textContent = "● Connection issue"; b.className = "badge badge-error"; }
     else { b.textContent = "Connecting…"; b.className = "badge badge-live"; }
   }
@@ -406,20 +446,33 @@
       return;
     }
     setBadge("connecting");
+    state.snapshot = false;
     loadLive().then(function (res) {
       setBadge("live");
       if (res.partial) showStatus("Some data sources were rate-limited, so this view may be partial. Retry shortly or add an API key in Settings for higher limits.", "warn");
       $("loadingState").classList.add("hidden");
       render();
+      // Enrich token details with on-chain snapshot data in the background.
+      fetchSnapshot().then(function (snap) { applySnapshot(snap); }).catch(function () {});
     }).catch(function (err) {
-      setBadge("error");
-      $("loadingState").classList.add("hidden");
-      showStatus("<strong>Live data unavailable.</strong> " + describeError(err) +
-        ' <button class="btn" id="retryBtn" type="button">Retry</button> <button class="btn btn-ghost" id="useSampleBtn" type="button">Use sample data</button>', "error");
-      var r = $("retryBtn"); if (r) r.addEventListener("click", load);
-      var u = $("useSampleBtn"); if (u) u.addEventListener("click", function () { $("demoModeToggle").checked = true; load(); });
-      $("emptyState").classList.remove("hidden");
-      $("tableNote").textContent = "No live data loaded. Sample data is available as an explicit fallback and is never presented as live.";
+      // Automatic fallback: static Analyst snapshot instead of an empty page.
+      loadSnapshot().then(function () {
+        setBadge("snapshot");
+        $("loadingState").classList.add("hidden");
+        var when = state.snapshotAt ? new Date(state.snapshotAt).toLocaleString("en-US") : "an earlier capture";
+        showStatus("<strong>Live data unavailable</strong> (" + (err && err.code === 429 ? "rate limit" : "connection issue") + "). Showing the CoinGecko Analyst snapshot captured " + when + " — real market data, not sample data. <button class=\"btn\" id=\"retryBtn\" type=\"button\">Retry live</button>", "warn");
+        var r = $("retryBtn"); if (r) r.addEventListener("click", load);
+        render();
+      }).catch(function () {
+        setBadge("error");
+        $("loadingState").classList.add("hidden");
+        showStatus("<strong>Live data unavailable.</strong> " + describeError(err) +
+          ' <button class="btn" id="retryBtn" type="button">Retry</button> <button class="btn btn-ghost" id="useSampleBtn" type="button">Use sample data</button>', "error");
+        var r = $("retryBtn"); if (r) r.addEventListener("click", load);
+        var u = $("useSampleBtn"); if (u) u.addEventListener("click", function () { $("demoModeToggle").checked = true; load(); });
+        $("emptyState").classList.remove("hidden");
+        $("tableNote").textContent = "No live data loaded. Sample data is available as an explicit fallback and is never presented as live.";
+      });
     });
   }
 
@@ -457,7 +510,7 @@
         csvCell(signalTags(t).map(function (g) { return g.label; }).join("; ")),
         state.solanaIds[t.id] ? "yes" : "no",
         isWatched(t.id) ? "yes" : "no",
-        state.demo ? "sample" : "live",
+        state.demo ? "sample" : (state.snapshot ? "snapshot" : "live"),
       ].join(","));
     });
     var blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });

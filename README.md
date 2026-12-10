@@ -76,3 +76,14 @@ long-tail-prototype/
 ## License
 
 MIT — do whatever you like; attribution appreciated. Data © CoinGecko.
+
+## Update (Dec 10): Analyst snapshot layer
+
+Using the hackathon's CoinGecko Analyst access, the site now ships a static
+`snapshot.json` captured from the Analyst API: the same 500-token long-tail
+universe plus on-chain DEX liquidity and 24h DEX volume for 249 Solana tokens
+(CoinGecko Onchain endpoints). Live Demo data remains primary; if the live API
+is rate-limited or unreachable, the page automatically falls back to the
+timestamped snapshot instead of an empty table, and token details show the
+on-chain fields with their source and capture date. The Analyst key itself is
+never shipped to the browser — only the captured data is.
